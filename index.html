@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>音楽 音程 耳トレ フラッシュカード</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-purple-50 to-blue-50 min-h-screen p-4">
+<div class="max-w-2xl mx-auto">
+  <h1 class="text-3xl font-bold text-center text-purple-800 mb-1">🎵 音程 耳トレ</h1>
+  <p class="text-center text-gray-500 mb-4 text-sm">音程を聴いて名前を当てよう</p>
+
+  <!-- Tabs -->
+  <div class="flex gap-2 mb-4 border-b border-gray-200" role="tablist">
+    <button onclick="showTab('quiz')" id="tab-quiz" class="px-4 py-2 border-b-2 border-purple-600 text-purple-700 font-medium" role="tab" aria-selected="true">🎮 クイズ</button>
+    <button onclick="showTab('ref')" id="tab-ref" class="px-4 py-2 text-gray-500 hover:text-gray-700" role="tab" aria-selected="false">📚 音程一覧</button>
+    <button onclick="showTab('stats')" id="tab-stats" class="px-4 py-2 text-gray-500 hover:text-gray-700" role="tab" aria-selected="false">📊 成績</button>
+  </div>
+
+  <!-- Quiz Tab -->
+  <div id="panel-quiz">
+    <!-- Difficulty -->
+    <div class="flex gap-2 mb-4" role="group" aria-label="難易度">
+      <button onclick="setDifficulty('easy')" id="diff-easy" class="flex-1 py-2 rounded-lg text-sm font-medium bg-green-100 text-green-700 border-2 border-green-400">初級（協和音程）</button>
+      <button onclick="setDifficulty('medium')" id="diff-medium" class="flex-1 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-600 border-2 border-transparent">中級（全音程）</button>
+      <button onclick="setDifficulty('hard')" id="diff-hard" class="flex-1 py-2 rounded-lg text-sm font-medium bg-gray-100 text-gray-600 border-2 border-transparent">上級（和音）</button>
+    </div>
+
+    <!-- Play -->
+    <div class="bg-white rounded-2xl shadow-md p-6 mb-4 text-center">
+      <div id="question-status" class="text-gray-500 text-sm mb-3">再生ボタンを押して音程を聴いてください</div>
+      <button onclick="playInterval()" id="play-btn" class="px-8 py-4 bg-purple-600 text-white rounded-xl text-xl font-bold hover:bg-purple-700 transition mb-3" aria-label="音程を再生">▶ 再生</button>
+      <div id="play-again" class="text-sm text-gray-400">もう一度聴く場合は再生ボタンを押してください</div>
+    </div>
+
+    <!-- Choices -->
+    <div id="choices" class="grid grid-cols-2 gap-3 mb-4" role="group" aria-label="音程の選択肢"></div>
+
+    <!-- Result -->
+    <div id="result-panel" class="hidden bg-white rounded-xl p-4 mb-4 text-center shadow-sm">
+      <div id="result-icon" class="text-4xl mb-2"></div>
+      <div id="result-text" class="text-lg font-bold"></div>
+      <div id="result-detail" class="text-sm text-gray-500 mt-1"></div>
+      <button onclick="nextQuestion()" class="mt-3 px-6 py-2 bg-purple-600 text-white rounded-lg font-medium hover:bg-purple-700 transition">次の問題 →</button>
+    </div>
+
+    <!-- Score -->
+    <div class="bg-white rounded-xl p-3 shadow-sm flex justify-around text-center">
+      <div><div id="q-correct" class="text-2xl font-bold text-green-600">0</div><div class="text-xs text-gray-500">正解</div></div>
+      <div><div id="q-total" class="text-2xl font-bold text-gray-600">0</div><div class="text-xs text-gray-500">問</div></div>
+      <div><div id="q-rate" class="text-2xl font-bold text-purple-600">-</div><div class="text-xs text-gray-500">正答率</div></div>
+    </div>
+  </div>
+
+  <!-- Reference Tab -->
+  <div id="panel-ref" class="hidden">
+    <div id="ref-list" class="space-y-2"></div>
+  </div>
+
+  <!-- Stats Tab -->
+  <div id="panel-stats" class="hidden">
+    <div class="bg-white rounded-xl p-4 shadow-sm mb-4">
+      <h3 class="font-semibold text-gray-700 mb-3">音程別 正答率</h3>
+      <div id="stats-bars" class="space-y-2"></div>
+    </div>
+    <button onclick="resetStats()" class="w-full text-sm text-gray-400 hover:text-red-500 transition py-2">統計をリセット</button>
+  </div>
+</div>
+
+<script>
+const INTERVALS = [
+  {id:'m2',name:'短2度',en:'Minor 2nd',semitones:1,type:'dissonant',desc:'不協和音。半音。'},
+  {id:'M2',name:'長2度',en:'Major 2nd',semitones:2,type:'mild',desc:'隣り合う全音。スケールの基本。'},
+  {id:'m3',name:'短3度',en:'Minor 3rd',semitones:3,type:'consonant',desc:'暗い響き。マイナーコードの3度。'},
+  {id:'M3',name:'長3度',en:'Major 3rd',semitones:4,type:'consonant',desc:'明るい響き。メジャーコードの3度。'},
+  {id:'P4',name:'完全4度',en:'Perfect 4th',semitones:5,type:'consonant',desc:'安定した響き。'},
+  {id:'TT',name:'増4度/減5度',en:'Tritone',semitones:6,type:'dissonant',desc:'不安定な響き。悪魔の音程。'},
+  {id:'P5',name:'完全5度',en:'Perfect 5th',semitones:7,type:'consonant',desc:'最も安定した協和音程。'},
+  {id:'m6',name:'短6度',en:'Minor 6th',semitones:8,type:'consonant',desc:'少し哀愁のある響き。'},
+  {id:'M6',name:'長6度',en:'Major 6th',semitones:9,type:'consonant',desc:'明るい広がりのある響き。'},
+  {id:'m7',name:'短7度',en:'Minor 7th',semitones:10,type:'mild',desc:'ジャジーな響き。'},
+  {id:'M7',name:'長7度',en:'Major 7th',semitones:11,type:'dissonant',desc:'解決感を求める響き。'},
+  {id:'P8',name:'完全8度',en:'Perfect Octave',semitones:12,type:'consonant',desc:'オクターブ。同じ音程。'},
+];
+
+const EASY_IDS = ['m3','M3','P4','P5','M6','P8'];
+const MEDIUM_IDS = INTERVALS.map(i=>i.id);
+
+let audioCtx = null;
+let difficulty = 'easy';
+let currentInterval = null;
+let answered = false;
+let stats = {};
+let sessionCorrect = 0;
+let sessionTotal = 0;
+
+function getAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  return audioCtx;
+}
+
+function playNote(freq, startTime, duration, ctx) {
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.3, startTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+  osc.start(startTime);
+  osc.stop(startTime + duration);
+}
+
+function playInterval() {
+  if (!currentInterval) generateQuestion();
+  const ctx = getAudioCtx();
+  const baseFreq = 261.63; // C4
+  const t = ctx.currentTime;
+  const interval = currentInterval;
+
+  if (difficulty === 'hard') {
+    // Play chord (simultaneous)
+    playNote(baseFreq, t, 1.5, ctx);
+    playNote(baseFreq * Math.pow(2, interval.semitones/12), t, 1.5, ctx);
+  } else {
+    // Play melodic (sequential)
+    playNote(baseFreq, t, 0.8, ctx);
+    playNote(baseFreq * Math.pow(2, interval.semitones/12), t + 0.9, 0.8, ctx);
+  }
+  document.getElementById('question-status').textContent = '🎵 音程を聴いています...';
+}
+
+function generateQuestion() {
+  const pool = difficulty === 'easy' ? INTERVALS.filter(i=>EASY_IDS.includes(i.id)) : INTERVALS;
+  currentInterval = pool[Math.floor(Math.random() * pool.length)];
+  answered = false;
+  document.getElementById('result-panel').classList.add('hidden');
+  renderChoices(pool);
+  document.getElementById('question-status').textContent = '再生ボタンを押して音程を聴いてください';
+}
+
+function renderChoices(pool) {
+  // 4 choices: correct + 3 distractors
+  const distractors = pool.filter(i=>i.id !== currentInterval.id).sort(()=>Math.random()-0.5).slice(0,3);
+  const choices = [...distractors, currentInterval].sort(()=>Math.random()-0.5);
+  const div = document.getElementById('choices');
+  div.innerHTML = '';
+  choices.forEach(interval => {
+    const btn = document.createElement('button');
+    btn.className = 'py-3 px-4 bg-white border-2 border-gray-200 rounded-xl text-sm font-medium text-gray-700 hover:border-purple-400 hover:bg-purple-50 transition';
+    btn.textContent = interval.name + '\n' + interval.en;
+    btn.style.whiteSpace = 'pre-line';
+    btn.setAttribute('aria-label', interval.name);
+    btn.onclick = () => checkAnswer(interval, btn, choices);
+    div.appendChild(btn);
+  });
+}
+
+function checkAnswer(selected, btn, choices) {
+  if (answered) return;
+  answered = true;
+  sessionTotal++;
+  const correct = selected.id === currentInterval.id;
+  if (correct) {
+    sessionCorrect++;
+    btn.classList.add('bg-green-100','border-green-500','text-green-800');
+    document.getElementById('result-icon').textContent = '✅';
+    document.getElementById('result-text').textContent = '正解！';
+  } else {
+    btn.classList.add('bg-red-100','border-red-500','text-red-800');
+    // Highlight correct
+    document.querySelectorAll('#choices button').forEach(b => {
+      if (b.textContent.includes(currentInterval.name)) b.classList.add('bg-green-100','border-green-500','text-green-800');
+    });
+    document.getElementById('result-icon').textContent = '❌';
+    document.getElementById('result-text').textContent = `不正解。正解は「${currentInterval.name}」`;
+  }
+
+  // Update stats
+  if (!stats[currentInterval.id]) stats[currentInterval.id] = {correct:0,total:0};
+  stats[currentInterval.id].total++;
+  if (correct) stats[currentInterval.id].correct++;
+  saveStats();
+
+  document.getElementById('result-detail').textContent = currentInterval.desc;
+  document.getElementById('result-panel').classList.remove('hidden');
+
+  // Update session stats
+  document.getElementById('q-correct').textContent = sessionCorrect;
+  document.getElementById('q-total').textContent = sessionTotal;
+  document.getElementById('q-rate').textContent = Math.round(sessionCorrect/sessionTotal*100) + '%';
+}
+
+function nextQuestion() {
+  generateQuestion();
+}
+
+function setDifficulty(d) {
+  difficulty = d;
+  ['easy','medium','hard'].forEach(k => {
+    const btn = document.getElementById('diff-'+k);
+    if (k === d) {
+      btn.classList.add('border-purple-400','bg-purple-50');
+      btn.classList.remove('border-transparent','bg-gray-100','text-gray-600');
+    } else {
+      btn.classList.remove('border-purple-400','bg-purple-50');
+      btn.classList.add('border-transparent','bg-gray-100','text-gray-600');
+    }
+  });
+  generateQuestion();
+}
+
+function showTab(name) {
+  ['quiz','ref','stats'].forEach(t => {
+    document.getElementById('panel-'+t).classList.add('hidden');
+    const tab = document.getElementById('tab-'+t);
+    tab.classList.remove('border-b-2','border-purple-600','text-purple-700');
+    tab.classList.add('text-gray-500');
+    tab.setAttribute('aria-selected','false');
+  });
+  document.getElementById('panel-'+name).classList.remove('hidden');
+  document.getElementById('tab-'+name).classList.add('border-b-2','border-purple-600','text-purple-700');
+  document.getElementById('tab-'+name).classList.remove('text-gray-500');
+  document.getElementById('tab-'+name).setAttribute('aria-selected','true');
+
+  if (name === 'ref') renderRef();
+  if (name === 'stats') renderStats();
+}
+
+function renderRef() {
+  const div = document.getElementById('ref-list');
+  div.innerHTML = '';
+  INTERVALS.forEach(i => {
+    div.innerHTML += `<div class="bg-white rounded-xl p-3 shadow-sm flex items-center gap-3">
+      <div class="w-10 h-10 bg-purple-100 rounded-full flex items-center justify-center text-sm font-bold text-purple-700">${i.semitones}</div>
+      <div class="flex-1">
+        <div class="font-semibold text-gray-800">${i.name}</div>
+        <div class="text-sm text-gray-500">${i.en} / ${i.semitones}半音</div>
+      </div>
+      <button onclick="playRefInterval(${i.semitones})" class="px-3 py-1 bg-purple-100 text-purple-700 rounded-lg text-sm hover:bg-purple-200 transition" aria-label="${i.name}を再生">▶</button>
+    </div>`;
+  });
+}
+
+function playRefInterval(semitones) {
+  const ctx = getAudioCtx();
+  const baseFreq = 261.63;
+  const t = ctx.currentTime;
+  playNote(baseFreq, t, 0.8, ctx);
+  playNote(baseFreq * Math.pow(2, semitones/12), t + 0.9, 0.8, ctx);
+}
+
+function renderStats() {
+  const div = document.getElementById('stats-bars');
+  div.innerHTML = '';
+  INTERVALS.forEach(i => {
+    const s = stats[i.id] || {correct:0,total:0};
+    const rate = s.total > 0 ? Math.round(s.correct/s.total*100) : null;
+    div.innerHTML += `<div>
+      <div class="flex justify-between text-sm mb-1">
+        <span class="text-gray-700">${i.name}</span>
+        <span class="text-gray-500">${s.total > 0 ? `${rate}% (${s.correct}/${s.total})` : '未挑戦'}</span>
+      </div>
+      <div class="w-full bg-gray-100 rounded-full h-2">
+        <div class="h-2 rounded-full ${rate >= 70 ? 'bg-green-500' : rate >= 40 ? 'bg-yellow-500' : rate !== null ? 'bg-red-500' : 'bg-gray-200'}" style="width:${rate ?? 0}%"></div>
+      </div>
+    </div>`;
+  });
+}
+
+function saveStats() { localStorage.setItem('mietfc_stats', JSON.stringify(stats)); }
+
+function resetStats() {
+  if (!confirm('統計をリセットしますか？')) return;
+  stats = {};
+  saveStats();
+  renderStats();
+}
+
+// Load
+const saved = localStorage.getItem('mietfc_stats');
+if (saved) stats = JSON.parse(saved);
+generateQuestion();
+</script>
+</body>
+</html>
